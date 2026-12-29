@@ -154,6 +154,10 @@ doesn't invalidate cached layers, and you build with
   (relative paths and hashes, never file contents) so DeployAngel can tell
   which routes changed in a release. Disable digests with
   `DEPLOYANGEL_FILE_DIGESTS=false`.
+- Once per process: the installed packages and their versions, so DeployAngel
+  can match them against security advisories. Each minute: how many times the
+  functions those advisories name were called, and how many of those calls
+  were in requests or jobs. See [Security advisories](#security-advisories).
 
 It does not send request bodies, parameters, headers, cookies, SQL, logs, or
 user data.
@@ -306,6 +310,31 @@ setting is read automatically when `django_crontab` is installed: each job is
 expected on its schedule in the server's zone, and its runs are recorded with
 no change to the job (a job that calls `call_command` is recorded as
 `manage.py <command>`).
+
+## Security advisories
+
+DeployAngel matches the packages your app has installed against published
+security advisories, and tells you whether each one's vulnerable code actually
+runs in production. The app's Advisories tab and the weekly report list them:
+first those whose code ran (with how many calls, in requests and in jobs),
+then those it can't tell about yet, then those watched and never called. "Not
+called" always says for how many days it was watched. It means "fix this one
+later", never "safe": a rare path may not have run yet.
+
+For advisories DeployAngel has mapped to code, the agent counts calls to the
+vulnerable functions. It only watches a function when the package is
+installed at an affected version, and only once its module has been imported
+(it never imports one itself). On Python 3.12 and later it uses
+`sys.monitoring`, which counts every call and leaves the function alone. On
+3.10 and 3.11 it replaces the function on its module or class with a wrapper
+that counts and calls it, so code that imported the function by name before
+then (`from x import f`) isn't counted. Either way the function receives,
+returns, and raises exactly what it did, and each watched call adds about
+0.3 µs. Watching starts within a couple of minutes of startup, once DeployAngel
+replies with the list.
+
+Turn it off, both the package list and the watching, with
+`DEPLOYANGEL_ADVISORIES=false` or `deployangel.configure(advisories=False)`.
 
 ## Checkpoints
 

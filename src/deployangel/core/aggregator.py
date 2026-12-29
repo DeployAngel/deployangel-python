@@ -80,6 +80,9 @@ class Period:
         self.exceptions_truncated = 0
         # name -> [count, recorded in an HTTP request, recorded in a job]
         self.checkpoints: dict[str, list] = {}
+        # Calls to advisory functions since the last send
+        # (deployangel.function_watch), on the latest period sent.
+        self.function_watch: Optional[dict] = None
 
     def record(self, route_key: str, status: int, duration_ms: float, unhandled: bool, max_routes: int, in_totals: bool) -> None:
         if in_totals:

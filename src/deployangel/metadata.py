@@ -14,6 +14,7 @@ import os
 from typing import Optional
 
 MAX_FILES = 20_000
+MAX_PACKAGES = 2_000
 DIGEST_LENGTH = 16
 # Code, templates, and the files that pin dependencies and configuration.
 DIGEST_EXTENSIONS = (".py", ".html", ".htm", ".jinja", ".jinja2", ".j2", ".txt", ".toml", ".cfg", ".ini",
@@ -44,7 +45,19 @@ class Metadata:
             "critical_flows": {str(name): [str(item) for item in (items if isinstance(items, (list, tuple)) else [items])]
                                for name, items in (self.config.critical_flows or {}).items()},
             "file_manifest": {key: manifest[key] for key in ("hash", "count", "truncated")},
+            **({"packages": self.packages()} if getattr(self.config, "advisories", False) else {}),
         }
+
+    def packages(self) -> list:
+        """The installed distributions and their versions, named as OSV names
+        them, for matching against security advisories."""
+        try:
+            from deployangel.function_watch import installed_packages
+
+            return [{"ecosystem": "PyPI", "name": name, "version": version}
+                    for name, version in sorted(installed_packages().items())][:MAX_PACKAGES]
+        except Exception:
+            return []
 
     def schedules(self) -> list:
         return self._collect("schedules")

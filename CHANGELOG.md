@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Security advisories: the agent lists the installed packages, with their
+  versions, in its application metadata, and watches the functions
+  DeployAngel names for advisories that affect them. On Python 3.12 and later
+  it counts calls with `sys.monitoring`; on 3.10 and 3.11 it wraps the
+  function on its module or class. It watches a function only when the
+  package is installed at an affected version and its module is imported, and
+  each payload counts its calls, split into requests and jobs. DeployAngel
+  shows which advisories' code runs in production on the app's Advisories tab
+  and in the weekly report. Turn both off with `DEPLOYANGEL_ADVISORIES=false`
+  (servers from 2026-12-29).
+
 ## 0.1.31 (2026-11-14)
 
 - `deployangel context` says what each clearance outlook means once, after the
