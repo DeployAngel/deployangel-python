@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.32 (2026-12-29)
 
 - Security advisories: the agent lists the installed packages, with their
   versions, in its application metadata, and watches the functions
