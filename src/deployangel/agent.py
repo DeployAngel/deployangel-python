@@ -10,6 +10,7 @@ import threading
 import time
 from typing import Callable, Mapping, Optional
 
+from deployangel import function_watch as function_watch_module
 from deployangel.core import fingerprint, protocol, redaction, work
 from deployangel.core import release as release_module
 from deployangel.core.aggregator import PERIOD_SECONDS, Aggregator
@@ -162,6 +163,9 @@ class Agent:
             periods = self._aggregator.drain(include_current=include_current, max_periods=self.config.max_queued_payloads)
             if periods:
                 self._add_running(periods[-1])
+                watch = self.function_watch()
+                if watch is not None:
+                    periods[-1].function_watch = watch.to_protocol()
             release = self._resolved_release() if periods else None
             for period in periods:
                 self._buffer.push(encode(protocol.telemetry(period, self.instance, release, self.runtime, self.capabilities)))
@@ -199,6 +203,9 @@ class Agent:
         """Threads do not survive fork, and the parent's identity and counts
         must not be reused by the child."""
         self._reset_process_state()
+        watch = self.function_watch()
+        if watch is not None:
+            watch.after_fork()
         if self.active and self._eager:
             self.start_reporter()
 
@@ -220,6 +227,11 @@ class Agent:
             self._metadata_sent = True
         except Exception as error:
             self._warn_once("metadata", f"DeployAngel failed to send application metadata: {type(error).__name__}: {error}")
+
+    def function_watch(self):
+        """The advisory function watch, unless config.advisories is off.
+        Shared by the whole process (deployangel.function_watch)."""
+        return function_watch_module.instance() if getattr(self.config, "advisories", False) else None
 
     def _resolved_release(self):
         """The release for a payload. When nothing named it at boot, the code
@@ -286,15 +298,37 @@ class Agent:
             # Off the request path, so a process that exits within a minute or
             # two doesn't build the fingerprint at shutdown instead. Only once
             # the framework has attached the metadata it's built from.
+            watch = self.function_watch()
+            if watch is not None:
+                watch.skip_current_thread()
             if self.metadata is not None:
                 self._resolved_release()
             while not self._stopping.is_set():
                 if self._stopping.wait(self._seconds_until_next_flush()):
                     break
                 self.send_metadata()
+                self._install_watched_functions()
                 self.flush()
         except Exception as error:
             self._warn_once("reporter", f"DeployAngel reporter stopped: {type(error).__name__}: {error}")
+
+    def _install_watched_functions(self) -> None:
+        try:
+            watch = self.function_watch()
+            if watch is not None:
+                watch.install_pending()
+        except Exception as error:
+            self._warn_once("function_watch", f"DeployAngel failed to watch advisory functions: {type(error).__name__}: {error}")
+
+    def _read_reply(self, result) -> None:
+        """The cloud replies to telemetry with the functions to watch when
+        this process's list is out of date."""
+        try:
+            watch = self.function_watch()
+            if watch is not None and isinstance(result.body, dict) and result.body.get("function_watch"):
+                watch.update(result.body["function_watch"])
+        except Exception:
+            pass
 
     def _seconds_until_next_flush(self) -> float:
         interval = self.config.flush_interval
@@ -318,6 +352,7 @@ class Agent:
             result = self._transport.post(TELEMETRY_PATH, payload, timeout=min(remaining, self.config.timeout) if remaining else None)
             if result.outcome == "ok":
                 sent += 1
+                self._read_reply(result)
             elif result.outcome == "retry":
                 self._buffer.unshift(payload)
                 break

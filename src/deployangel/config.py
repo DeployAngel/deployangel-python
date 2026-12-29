@@ -45,6 +45,11 @@ class Configuration:
         # Off, exceptions are sent with their class and frames only, never a
         # message, for apps whose messages may hold personal or health data.
         self.exception_messages = parse_boolean(env.get("DEPLOYANGEL_EXCEPTION_MESSAGES")) is not False
+        # The app's installed packages and their versions, sent with the
+        # metadata so DeployAngel can match them against security
+        # advisories, and counts of calls to the functions those advisories
+        # name (deployangel.function_watch).
+        self.advisories = parse_boolean(env.get("DEPLOYANGEL_ADVISORIES")) is not False
         self.critical_flows: dict = {}
         # Route keys as the dashboard shows them, such as "GET /healthz/".
         self.ignored_routes: list = []

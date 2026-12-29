@@ -15,7 +15,7 @@ AGENT_NAME = "deployangel-python"
 
 
 def telemetry(period: Period, instance, release, runtime: dict, capabilities: list) -> dict:
-    return {
+    payload = {
         "protocol_version": VERSION,
         "agent": {"name": AGENT_NAME, "version": AGENT_VERSION},
         "runtime": runtime,
@@ -50,6 +50,11 @@ def telemetry(period: Period, instance, release, runtime: dict, capabilities: li
         "checkpoints": [{"key": key, "count": count, "http": http, "job": job}
                         for key, (count, http, job) in period.checkpoints.items()],
     }
+    # Sent, with a null version, before the cloud has sent a list: it tells
+    # the cloud this agent watches functions.
+    if getattr(period, "function_watch", None) is not None:
+        payload["function_watch"] = period.function_watch
+    return payload
 
 
 def job_stats(stats: JobStats) -> dict:
